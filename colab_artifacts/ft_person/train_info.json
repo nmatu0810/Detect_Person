@@ -1,0 +1,26 @@
+{
+  "args": {
+    "cmd": "train",
+    "dataset_dir": "/content/person_ds",
+    "imgsz": 224,
+    "epochs": 60,
+    "batch": 64,
+    "patience": 15,
+    "fraction": 1.0,
+    "workers": 2,
+    "cache": "ram",
+    "runs_dir": "/content/drive/MyDrive/person_finetune/runs",
+    "name": "ft_person",
+    "seed": 0
+  },
+  "env": {
+    "python": "3.13.16",
+    "ultralytics": "8.4.203",
+    "torch": "2.11.0+cu130",
+    "numpy": "2.4.6",
+    "cv2": "4.14.0",
+    "gpu": "Tesla T4"
+  },
+  "thoi_gian_train_phut": 22.0,
+  "best_pt_sha256": "c422d2fb14d1da5fccaec6c8055575bf0f689235ab4f17f303e1bdcaa3125049"
+}

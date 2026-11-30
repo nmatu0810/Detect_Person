@@ -1,0 +1,16 @@
+# Chạy trên laptop (export, train thử, đánh giá). Python 3.10 - 3.12.
+# Cài torch bản CPU trước nếu không muốn kéo bản CUDA:
+#   pip install torch==2.14.1 --index-url https://download.pytorch.org/whl/cpu
+ultralytics==8.4.194
+litert-torch==0.10.0
+ai-edge-litert==2.3.0
+opencv-python
+numpy
+scipy
+matplotlib
+kagglehub
+pyyaml
+pillow
+
+# Trên Raspberry Pi chỉ cần: ai-edge-litert, opencv, numpy
+# (cài opencv và numpy bằng apt: sudo apt install python3-opencv python3-numpy)

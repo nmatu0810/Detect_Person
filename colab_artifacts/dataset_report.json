@@ -1,0 +1,151 @@
+{
+  "nguon": "luiscrmartins/surveillance-images-for-person-detection",
+  "giay_phep_goc": "CC BY 4.0 (Roboflow vnpt-wm4cs/person-2ktoq v3)",
+  "seed": 0,
+  "ti_le_chia": [
+    0.7,
+    0.15,
+    0.15
+  ],
+  "dup_hamming": 4,
+  "max_side": 640,
+  "anh_ban_dau": 6603,
+  "anh_bi_loai": {},
+  "van_de_nhan_da_xu_ly": {
+    "khung rỗng/quá nhỏ (bỏ)": 21,
+    "khung vượt biên ảnh (đã cắt về trong ảnh)": 3,
+    "dòng đa giác -> chuyển thành hộp": 1
+  },
+  "ro_ri_train_vs_val_test": {
+    "val": {
+      "min_hamming_to_train": 5,
+      "so_anh_gan_trung_voi_train": 0
+    },
+    "test": {
+      "min_hamming_to_train": 5,
+      "so_anh_gan_trung_voi_train": 0
+    }
+  },
+  "tap": {
+    "train": {
+      "anh": 4593,
+      "anh_co_nguoi": 3548,
+      "anh_nen": 1045,
+      "khung": 8663,
+      "nhom": 1268,
+      "phan_vi_dien_tich_khung": {
+        "p5": 0.00188,
+        "p25": 0.00484,
+        "p50": 0.01063,
+        "p75": 0.02507,
+        "p95": 0.11403
+      }
+    },
+    "val": {
+      "anh": 1025,
+      "anh_co_nguoi": 868,
+      "anh_nen": 157,
+      "khung": 2024,
+      "nhom": 425,
+      "phan_vi_dien_tich_khung": {
+        "p5": 0.00244,
+        "p25": 0.00642,
+        "p50": 0.01387,
+        "p75": 0.04083,
+        "p95": 0.14852
+      }
+    },
+    "test": {
+      "anh": 985,
+      "anh_co_nguoi": 845,
+      "anh_nen": 140,
+      "khung": 2207,
+      "nhom": 287,
+      "phan_vi_dien_tich_khung": {
+        "p5": 0.00179,
+        "p25": 0.00411,
+        "p50": 0.0107,
+        "p75": 0.02187,
+        "p95": 0.10525
+      }
+    }
+  },
+  "dau_van_tay_du_lieu_goc_sha256": "ed8420b095423edae371e56977ba746efbdae5c1fce7fe298101e245a27f14f3",
+  "eda": {
+    "train": {
+      "do_sang": {
+        "toi": 4,
+        "mo": 250,
+        "binh_thuong": 4252,
+        "sang": 87
+      },
+      "do_sang_trung_binh": 111.0,
+      "khung_moi_anh": {
+        "0": 1045,
+        "1": 1446,
+        "2": 600,
+        "3": 549,
+        "4+": 953
+      },
+      "kich_thuoc_anh_goc": {
+        "1920x1080": 4520,
+        "1280x720": 52,
+        "1024x768": 12,
+        "720x576": 9
+      }
+    },
+    "val": {
+      "do_sang": {
+        "toi": 2,
+        "mo": 54,
+        "binh_thuong": 943,
+        "sang": 26
+      },
+      "do_sang_trung_binh": 112.4,
+      "khung_moi_anh": {
+        "0": 157,
+        "1": 412,
+        "2": 138,
+        "3": 98,
+        "4+": 220
+      },
+      "kich_thuoc_anh_goc": {
+        "1920x1080": 1000,
+        "1280x720": 18,
+        "720x576": 4,
+        "1024x768": 3
+      }
+    },
+    "test": {
+      "do_sang": {
+        "toi": 1,
+        "mo": 26,
+        "binh_thuong": 940,
+        "sang": 18
+      },
+      "do_sang_trung_binh": 112.9,
+      "khung_moi_anh": {
+        "0": 140,
+        "1": 329,
+        "2": 148,
+        "3": 128,
+        "4+": 240
+      },
+      "kich_thuoc_anh_goc": {
+        "1920x1080": 942,
+        "1280x720": 40,
+        "720x576": 2,
+        "1024x768": 1
+      }
+    }
+  },
+  "canh_bao_thien_lech": [
+    "Chỉ 7/6603 ảnh (0.11%) là ảnh tối: dataset gần như không có ban đêm, model không được huấn luyện hay kiểm chứng cho điều kiện thiếu sáng.",
+    "98% ảnh cùng độ phân giải 1920x1080: nguồn camera rất đồng nhất."
+  ],
+  "xung_dot_nhan": {
+    "so_cap": 219,
+    "so_anh_lien_quan": 164,
+    "ghi_chu": "chỉ đánh dấu để xem lại bằng tay (label_conflicts.csv), không tự xóa"
+  }
+}
