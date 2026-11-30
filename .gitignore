@@ -9,6 +9,6 @@ export_out/
 yolov8n.pt
 yolov8n.tflite
 yolov8n_int8.tflite
-colab_artifacts/ft_person/weights/best_int8.tflite
+colab_artifacts/ft_person/weights/*.tflite
 colab_artifacts/ft_person/weights/last.pt
 CONTEXT_camera_an_ninh_AI.md

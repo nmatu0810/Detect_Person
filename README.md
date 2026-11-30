@@ -20,22 +20,37 @@ Mấy điểm khi kiểm tra dữ liệu:
 
 Đo trên tập test (985 ảnh), ngưỡng conf 0.4, tất cả là bản INT8 như chạy trên Pi:
 
-| Model | Cỡ ảnh | F1 | Precision | Recall | Tốc độ trên Pi 3B+ |
-|---|---|---|---|---|---|
-| YOLOv8n gốc | 224 | 0.41 | 0.77 | 0.28 | khoảng 14 FPS |
-| YOLOv8n gốc | 320 | 0.60 | 0.79 | 0.48 | khoảng 8 FPS |
-| YOLOv8n gốc | 640 | 0.75 | 0.74 | 0.75 | chưa đo |
-| Fine-tune | 224 | 0.79 | 0.84 | 0.74 | khoảng 14 FPS |
-| Fine-tune | 320 | 0.80 | 0.82 | 0.79 | khoảng 8 FPS |
+| Model | Cỡ ảnh | mAP50 | F1 | Precision | Recall | Tốc độ trên Pi 3B+ |
+|---|---|---|---|---|---|---|
+| YOLOv8n gốc | 224 | 0.51 | 0.41 | 0.79 | 0.28 | khoảng 15 FPS |
+| YOLOv8n gốc | 320 | 0.69 | 0.65 | 0.83 | 0.53 | khoảng 8 FPS |
+| YOLOv8n gốc | 640 | 0.84 | 0.83 | 0.86 | 0.80 | chưa đo |
+| Fine-tune | 224 | 0.82 | 0.83 | 0.92 | 0.76 | 15 FPS (model 51 ms) |
+| Fine-tune | 320 | 0.83 | 0.87 | 0.91 | 0.84 | khoảng 8 FPS |
 
-Số FPS là đo bản gốc trên Pi, bản fine-tune có cùng kiến trúc nên mình giả định tốc độ tương đương, chưa đo riêng từng file.
+Tốc độ fine-tune 224 là đo thật trên Pi 3B+ (bản thử có cùng cách lượng tử) với webcam USB 640x480 (model 51 ms/khung, phát hiện 15 FPS, bị giới hạn bởi webcam chỉ ra 15 khung/giây). Các dòng còn lại lấy từ lần đo bản gốc trước đó, cùng kiến trúc nên tốc độ tương đương.
 
 Nhận xét:
-- Cùng cỡ 224, fine-tune tăng F1 từ 0.41 lên 0.79. Khoảng tin cậy 95% của mức tăng (bootstrap theo ảnh) là +0.37 đến +0.42.
-- Fine-tune ở 224 ngang model gốc ở 640 về F1 (0.79 và 0.75) nhưng nhanh hơn nhiều trên Pi. Về mAP50 và recall người nhỏ thì bản gốc 640 vẫn nhỉnh hơn, nên mình coi là ngang nhau chứ không phải vượt.
-- Chuyển sang INT8 làm giảm chất lượng ở mọi model, kể cả bản gốc ở 640 (mAP50 từ 0.89 xuống 0.73). Mình chưa tìm ra nguyên nhân.
-- Báo nhầm trên ảnh nền của bản fine-tune cao hơn bản gốc (0.057 so với 0.0 đến 0.014 lần/ảnh).
+- Cùng cỡ 224, fine-tune tăng F1 từ 0.41 lên 0.83. Khoảng tin cậy 95% của mức tăng so với bản gốc float (bootstrap theo ảnh) là +0.41 đến +0.47.
+- Fine-tune ở 224 ngang model gốc ở 640 (F1 0.83 và 0.83, mAP50 0.82 và 0.84) nhưng nhanh hơn nhiều trên Pi.
+- Báo nhầm trên ảnh nền của bản fine-tune cao hơn bản gốc một chút (0.03 so với 0.0 đến 0.014 lần/ảnh).
 - Toàn bộ ảnh từ cùng camera, không có ban đêm, nên chưa biết model chạy thế nào ở cảnh khác.
+
+### Vụ INT8 làm mất độ chính xác
+
+Lúc đầu export INT8 theo cách mặc định của Ultralytics thì bản fine-tune tụt từ mAP50 0.87 (float) xuống 0.68. Mình thử tách từng phần để tìm chỗ gây lỗi (fine-tune, cỡ 224):
+
+| Cách lượng tử | mAP50 | mAP50-95 | F1 | Model trên Pi |
+|---|---|---|---|---|
+| Float (không lượng tử) | 0.877 | 0.469 | 0.839 | |
+| Chỉ trọng số INT8 | 0.874 | 0.452 | 0.837 | |
+| INT8 toàn bộ (mặc định Ultralytics) | 0.682 | 0.254 | 0.788 | 51 ms |
+| INT8, giữ phần giải mã khung ở float | 0.817 | 0.385 | 0.831 | 51 ms |
+| INT8, giữ cả Detect head ở float | 0.872 | 0.465 | 0.839 | 113-131 ms |
+
+Chuyển sang TFLite và lượng tử trọng số không mất gì, lỗi nằm ở activation của phần cuối head: tọa độ khung và điểm 80 lớp bị dồn chung một thang 8 bit nên khung lệch nhiều (mAP50-95 giảm gần một nửa). Giữ riêng các phép giải mã (softmax DFL, cộng anchor, nhân stride, ghép đầu ra) ở float thì lấy lại phần lớn độ chính xác mà tốc độ trên Pi không đổi. Để cả head ở float thì gần bằng float hoàn toàn nhưng chậm gấp đôi, không đáng.
+
+`export_yolov8n.py` giờ mặc định dùng cách giữ giải mã ở float. Muốn quay về cách cũ để so sánh thì thêm `--quantize-decode`. Số liệu của cách cũ để ở `results_final/int8_luong_tu_toan_bo/`.
 
 Số liệu chi tiết nằm trong `results_final/` và `colab_artifacts/results/`.
 
@@ -88,8 +103,8 @@ Nguồn ảnh mặc định là webcam USB (`--device 0`). Dùng camera ribbon t
 ## Chưa làm / còn dang dở
 
 - Pi đang báo thiếu nguồn (sụt áp) khi chạy, chưa xử lý.
-- Chưa đo FPS thật của file fine-tune và của webcam trên Pi.
-- Bản INT8 kém bản float (F1 0.79 so với 0.85, mAP50 0.68 so với 0.87), chưa tìm cách thu hẹp khoảng này. Bảng kết quả ở trên là số của bản INT8, tức bản chạy trên Pi.
+- Webcam chỉ ra 15 khung/giây nên chưa biết model chạy tối đa được bao nhiêu FPS (51 ms tương đương khoảng 19 FPS).
+- Bản INT8 vẫn kém bản float một chút (mAP50 0.82 so với 0.87), chủ yếu ở độ khớp vị trí khung.
 - Notebook mới chạy trên Colab một lần.
 
 ## Các file

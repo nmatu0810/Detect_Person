@@ -17,6 +17,11 @@ Ví dụ:
 
     # Thêm bản FP32 (mốc so sánh) và NCNN (để benchmark sau), imgsz 416
     python export_yolov8n.py --imgsz 416 --calib-dir ./calib_images --also-fp32 --also-ncnn
+
+Về INT8: khi có --calib-dir, phần giải mã khung ở cuối head (DFL softmax, cộng anchor, nhân stride,
+chuẩn hóa tọa độ, sigmoid điểm lớp, ghép đầu ra) được giữ ở float, phần còn lại INT8. Đo trên tập test
+của đồ án (imgsz 224): mAP50 0.68 -> 0.81 so với lượng tử toàn bộ, thời gian chạy trên Pi 3B+ gần như
+không đổi (51 ms). Dùng --quantize-decode để quay về cách cũ (Ultralytics lượng tử toàn bộ).
 """
 from __future__ import annotations
 
@@ -28,6 +33,7 @@ import shutil
 import sys
 import tempfile
 import time
+import zipfile
 from pathlib import Path
 
 os.environ.setdefault("TF_CPP_MIN_LOG_LEVEL", "2")  # bớt log rác của TensorFlow
@@ -60,6 +66,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument("--also-ncnn", action="store_true", help="Export thêm bản NCNN (để benchmark sau)")
     p.add_argument("--test-image", help="Ảnh để chạy thử qua model INT8")
     p.add_argument("--weights", default=WEIGHTS, help="File .pt cần export (mặc định yolov8n.pt gốc; dùng best.pt cho model đã fine-tune)")
+    p.add_argument("--quantize-decode", action="store_true",
+                   help="Lượng tử cả phần giải mã khung sang INT8 như Ultralytics mặc định (kém chính xác hơn, "
+                        "chỉ để so sánh)")
     p.add_argument("--name-prefix", default=NAME_PREFIX,
                    help="Tiền tố tên file kết quả (mặc định yolov8n_person; đặt khác để không đè bản cũ, ví dụ yolov8n_person_ft)")
     return p.parse_args()
@@ -124,6 +133,78 @@ def export_model(imgsz: int, fmt: str, int8: bool = False, data: str | None = No
               f"với ncnn: ncnn); chi tiết ở traceback bên dưới.", file=sys.stderr)
         raise
     return str(result), started_at
+
+
+# Tensor của phần giải mã khung (sau các conv của Detect head) theo tên litert-torch đặt:
+# "...Detect_<i>;<n>" (reshape/concat/decode), "DFL_dfl" (softmax DFL), "_NormalizeCoords;" (chia imgsz)
+# và tensor đầu ra. Các conv của head có tên dạng "Detect_<i>/..." nên không bị khớp, vẫn INT8.
+DECODE_REGEX = r".*(Detect_\d+;|DFL_dfl|_NormalizeCoords;|serving_default).*"
+
+
+def _load_calib_samples(calib_dir: Path, imgsz: int) -> list:
+    """Ảnh hiệu chỉnh qua đúng tiền xử lý của Pi: letterbox 114 -> RGB -> /255 -> NCHW."""
+    cv2 = _require("cv2", "opencv-python")
+    np = _require("numpy")
+    samples = []
+    for f in sorted(p for p in calib_dir.rglob("*") if p.suffix.lower() in IMG_EXTS):
+        img = cv2.imread(str(f))
+        if img is None:
+            print(f"[CẢNH BÁO] Bỏ qua ảnh không đọc được: {f}")
+            continue
+        canvas, *_ = _letterbox(cv2.cvtColor(img, cv2.COLOR_BGR2RGB), imgsz)
+        x = (canvas.astype(np.float32) / 255.0).transpose(2, 0, 1)[None].copy()
+        samples.append({"args_0": x})
+    return samples
+
+
+def quantize_int8_float_decode(float_path: Path, calib_dir: Path, imgsz: int, dst: Path) -> Path:
+    """Lượng tử tĩnh INT8 (trọng số + activation) nhưng giữ phần giải mã khung ở float.
+
+    Vì sao: activation của phần giải mã (tọa độ khung, điểm 80 lớp) dồn chung một thang INT8 nên khung
+    bị lệch nhiều (mAP50-95 0.47 -> 0.25 ở imgsz 224). Các phép ở đó rất nhẹ, để float gần như không tốn
+    thời gian, còn các conv nặng vẫn chạy INT8.
+    """
+    _require("ai_edge_quantizer", "ai-edge-quantizer", "(ultralytics tự cài khi export INT8)")
+    from ai_edge_quantizer import qtyping, quantizer, recipe
+
+    samples = _load_calib_samples(calib_dir, imgsz)
+    print(f"[INFO] Lượng tử INT8 (giữ giải mã khung ở float) với {len(samples)} ảnh hiệu chỉnh ...")
+    no_q = recipe.AlgorithmName.NO_QUANTIZE
+    qt = quantizer.Quantizer(str(float_path))
+    qt.load_quantization_recipe(recipe.static_wi8_ai8())
+    for op in (qtyping.TFLOperationName.INPUT, qtyping.TFLOperationName.OUTPUT):  # vào/ra float như trước
+        qt.update_quantization_recipe(regex=".*", operation_name=op, algorithm_key=no_q)
+    qt.update_quantization_recipe(regex=DECODE_REGEX, operation_name=qtyping.TFLOperationName.ALL_SUPPORTED,
+                                  algorithm_key=no_q)
+    result = qt.calibrate({"serving_default": samples})
+    qt.quantize(calibration_result=result).export_model(str(dst), overwrite=True)
+
+    # Chép metadata (imgsz, names, ...) từ bản float để Ultralytics đọc lại được file này
+    with zipfile.ZipFile(float_path) as zf:
+        meta = zf.read("metadata.json") if "metadata.json" in zf.namelist() else None
+    if meta is not None:
+        with zipfile.ZipFile(dst, "a", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("metadata.json", meta)
+
+    _check_decode_float(dst)
+    return dst
+
+
+def _check_decode_float(path: Path) -> None:
+    """Bắt trường hợp bản ultralytics/litert-torch khác đổi tên tensor làm DECODE_REGEX không khớp."""
+    np = _require("numpy")
+    interp = _open_interpreter(path)
+    tensors = {t["index"]: t for t in interp.get_tensor_details()}
+    ops = interp._get_ops_details()
+    softmax = [o for o in ops if o["op_name"] == "SOFTMAX"]
+    convs = [o for o in ops if o["op_name"] == "CONV_2D"]
+    soft_float = softmax and all(np.dtype(tensors[o["outputs"][0]]["dtype"]) == np.float32 for o in softmax)
+    conv_int8 = sum(np.dtype(tensors[o["outputs"][0]]["dtype"]) == np.int8 for o in convs)
+    if not soft_float or conv_int8 < len(convs) // 2:
+        sys.exit(f"[LỖI] {path.name}: phần giải mã không ở float hoặc conv không còn INT8 "
+                 f"(softmax float: {bool(soft_float)}, conv INT8: {conv_int8}/{len(convs)}). "
+                 f"Tên tensor có thể đã đổi theo phiên bản litert-torch; xem DECODE_REGEX.")
+    print(f"[INFO] Kiểm tra: softmax DFL ở float, {conv_int8}/{len(convs)} conv ở INT8")
 
 
 def _open_interpreter(path: Path):
@@ -393,11 +474,25 @@ def main() -> None:
     try:
         data, tmp_dir = prepare_calib_yaml(args.calib_dir, names)
 
-        res, t0 = export_model(args.imgsz, "tflite", int8=True, data=data)
-        copied.update(collect_outputs(res, t0, out_dir, args.imgsz,
-                                      want=["int8", "full_int8"], required=["int8"]))
+        if args.calib_dir and not args.quantize_decode:
+            # Export float trước, rồi tự lượng tử với giải mã khung giữ float
+            res, t0 = export_model(args.imgsz, "tflite", int8=False)
+            fp32 = collect_outputs(res, t0, out_dir, args.imgsz, want=["fp32"], required=["fp32"])["fp32"]
+            dst = out_dir / f"{NAME_PREFIX}_{args.imgsz}_int8.tflite"
+            copied["int8"] = quantize_int8_float_decode(fp32, Path(args.calib_dir).expanduser().resolve(),
+                                                        args.imgsz, dst)
+            if args.also_fp32:
+                copied["fp32"] = fp32
+            else:
+                fp32.unlink()
+        else:
+            if not args.calib_dir and not args.quantize_decode:
+                print("[CẢNH BÁO] Không có --calib-dir nên dùng cách lượng tử toàn bộ của Ultralytics.")
+            res, t0 = export_model(args.imgsz, "tflite", int8=True, data=data)
+            copied.update(collect_outputs(res, t0, out_dir, args.imgsz,
+                                          want=["int8", "full_int8"], required=["int8"]))
 
-        if args.also_fp32:
+        if args.also_fp32 and "fp32" not in copied:
             res, t0 = export_model(args.imgsz, "tflite", int8=False)
             copied.update(collect_outputs(res, t0, out_dir, args.imgsz,
                                           want=["fp32"], required=["fp32"]))
