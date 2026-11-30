@@ -4,6 +4,7 @@
 ultralytics==8.4.194
 litert-torch==0.10.0
 ai-edge-litert==2.3.0
+ai-edge-quantizer==0.10.0
 opencv-python
 numpy
 scipy

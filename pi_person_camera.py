@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Phát hiện người từ webcam USB (hoặc Pi Camera) bằng YOLOv8n INT8 (.tflite) trên Raspberry Pi 4/5.
+"""Phát hiện người từ webcam USB (hoặc Pi Camera) bằng YOLOv8n INT8 (.tflite) trên Raspberry Pi.
+Đã chạy trên Pi 3B+ với webcam USB 640x480: model 224 mất khoảng 51 ms/khung, phát hiện 15 FPS.
 
-Chỉ cần ai-edge-litert (hoặc tflite-runtime) + OpenCV + NumPy + picamera2, không cần PyTorch.
-Model: yolov8n_person_*_int8.tflite export từ export_yolov8n.py (đầu ra 84 x N, giữ đủ 80 lớp);
+Chỉ cần ai-edge-litert (hoặc tflite-runtime) + OpenCV + NumPy, không cần PyTorch (picamera2 chỉ cần khi dùng
+camera ribbon). Model: *_int8.tflite export từ export_yolov8n.py (đầu ra 84 x N, giữ đủ 80 lớp);
 script chỉ lấy điểm lớp 0 ("person").
 
 Cài đặt trên Pi (Raspberry Pi OS Bookworm):
-    sudo apt update && sudo apt install -y python3-picamera2 python3-opencv python3-numpy
+    sudo apt update && sudo apt install -y python3-opencv python3-numpy   # thêm python3-picamera2 nếu dùng camera ribbon
     python3 -m venv --system-site-packages ~/security-cam/.venv
     source ~/security-cam/.venv/bin/activate
     pip install ai-edge-litert
@@ -41,7 +42,7 @@ except ImportError:
     except ImportError:
         sys.exit("[LỖI] Thiếu ai-edge-litert hoặc tflite-runtime. Cài bằng: pip install ai-edge-litert")
 
-DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "yolov8n_person_320_int8.tflite"
+DEFAULT_MODEL = Path(__file__).resolve().parent / "models" / "ft_224_int8.tflite"
 SNAPSHOT_MIN_INTERVAL = 2.0  # giây, tránh lưu ảnh liên tục khi người đứng yên trước camera
 MIN_MATCH_IOU = 0.1   # IoU tối thiểu để coi khung mới và khung cũ là cùng một người
 MAX_MATCH_DT = 1.0    # giây, quá lâu giữa hai kết quả thì không tin vận tốc

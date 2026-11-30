@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Export YOLOv8n (COCO, 80 lớp) sang TFLite INT8 để chạy trên Raspberry Pi 4/5.
+"""Export YOLOv8n (COCO, 80 lớp) sang TFLite INT8 để chạy trên Raspberry Pi.
 
 Chạy trên laptop Linux (Python 3.10-3.12, trong venv). Model giữ nguyên 80 lớp,
 đầu ra (1, 84, N); việc lọc lớp "person" (lớp 0) làm ở bước hậu xử lý trên Pi.
 
 Cài đặt:
-    pip install ultralytics opencv-python
-    (lần export đầu tiên ultralytics có thể tự cài thêm tensorflow, onnx2tf, ...)
+    pip install -r requirements.txt
+    (ultralytics >= 8.4 export TFLite qua litert-torch + ai-edge-quantizer)
 
 Ví dụ:
     # Chạy thử nhanh, hiệu chỉnh bằng coco8 (KHÔNG dùng cho sản phẩm thật)
@@ -326,7 +326,7 @@ def inspect_tflite(path: Path, imgsz: int) -> None:
     out_shape = tuple(int(x) for x in info["outputs"][0]["shape"])
     if out_shape != (1, 4 + NUM_CLASSES, expected_n):
         sys.exit(f"[LỖI] Output {out_shape} không đúng dạng (1, {4 + NUM_CLASSES}, {expected_n}) "
-                 f"cho imgsz={imgsz}. Kiểm tra lại phiên bản ultralytics/onnx2tf.")
+                 f"cho imgsz={imgsz}. Kiểm tra lại phiên bản ultralytics/litert-torch.")
     print(f"  OK: output = (1, {4 + NUM_CLASSES}, {expected_n})")
 
 
@@ -441,7 +441,7 @@ def print_summary(out_dir: Path) -> None:
     if to_copy:
         paths = " ".join(shlex.quote(str(p)) for p in to_copy)
         print("\nChép sang Pi (sửa user/địa chỉ cho đúng):")
-        print(f"  scp -r {paths} pi@raspberrypi.local:~/security-cam/models/")
+        print(f"  scp -r {paths} <user>@<ip_pi>:~/security-cam/models/")
 
 
 def main() -> None:
