@@ -89,7 +89,7 @@ Nguồn ảnh mặc định là webcam USB (`--device 0`). Dùng camera ribbon t
 
 - Pi đang báo thiếu nguồn (sụt áp) khi chạy, chưa xử lý.
 - Chưa đo FPS thật của file fine-tune và của webcam trên Pi.
-- Chưa tìm cách giảm mức mất chính xác khi sang INT8.
+- Bản INT8 kém bản float (F1 0.79 so với 0.85, mAP50 0.68 so với 0.87), chưa tìm cách thu hẹp khoảng này. Bảng kết quả ở trên là số của bản INT8, tức bản chạy trên Pi.
 - Notebook mới chạy trên Colab một lần.
 
 ## Các file
